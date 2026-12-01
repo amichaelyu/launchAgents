@@ -84,8 +84,8 @@ run() {
     out=${in%.*}.mp4
     tmp=$work/${name%.*}.mp4
     log "compressing $name ($(du -h "$in" | cut -f1))"
-    if ! nice -n 10 ffmpeg -nostdin -hide_banner -loglevel error -y -i "$in" \
-        -map 0:v:0 -map '0:a?' -c:v libx264 -crf 23 -preset slow -pix_fmt yuv420p \
+    if ! ffmpeg -nostdin -hide_banner -loglevel error -y -i "$in" \
+        -map 0:v:0 -map '0:a?' -c:v libx264 -crf 23 -preset veryfast -pix_fmt yuv420p \
         -c:a aac -b:a 128k -movflags +faststart "$tmp"; then
       log "ffmpeg failed; keeping $name"
       print -r -- "$name" >>$state/failed
@@ -154,6 +154,9 @@ EOF
   </array>
   <key>RunAtLoad</key>
   <true/>
+  <!-- Unset, launchd throttles the job's CPU and I/O, which made encodes ~5x slower. -->
+  <key>ProcessType</key>
+  <string>Interactive</string>
 </dict>
 </plist>
 EOF
