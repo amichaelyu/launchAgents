@@ -1,0 +1,12 @@
+<!DOCTYPE html>
+<!-- Modelled on Cisco wireless controller web-consent pages: pick "I agree" or
+     "I do not agree", then Submit. -->
+<html><head><meta charset="utf-8"><title>Web Authentication</title></head><body>
+<h2>Web Authentication</h2>
+<p>You are about to access the Internet. Use of this network is subject to the usage policy.</p>
+<form action="/consent" method="post" onsubmit="this.action = this.consent.value === 'accept' ? '/grant' : '/decline'">
+  <p><label><input type="radio" name="consent" value="accept"> I agree</label></p>
+  <p><label><input type="radio" name="consent" value="decline"> I do not agree</label></p>
+  <p><input type="submit" value="Submit"></p>
+</form>
+</body></html>

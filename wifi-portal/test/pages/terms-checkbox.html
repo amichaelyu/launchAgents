@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Hotel Guest Internet</title></head><body>
+<h1>Grand Hotel Guest Internet</h1>
+<form action="/grant" method="post">
+  <p><label><input type="checkbox" name="accept_terms" value="1" required> I have read and accept the <a href="/terms">Terms of Use</a></label></p>
+  <p><label><input type="checkbox" name="marketing" value="1"> Email me special offers and news</label></p>
+  <p><button id="connect" type="submit" disabled>Connect</button></p>
+</form>
+<p><a href="/lang/es">Español</a> · <a href="/help">Need help?</a></p>
+<script>
+  const box = document.querySelector('[name=accept_terms]');
+  const btn = document.getElementById('connect');
+  box.addEventListener('change', () => { btn.disabled = !box.checked; });
+</script>
+</body></html>

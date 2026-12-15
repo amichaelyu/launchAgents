@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Mall Wi-Fi</title></head><body>
+<h1>Westfield Free Wi-Fi</h1>
+<img alt="Sponsored" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" width="300" height="250">
+<p id="msg">You can continue in <span id="n">8</span> seconds</p>
+<p><button id="go">Continue</button></p>
+<script>
+  let n = 8;
+  const t = setInterval(() => {
+    n--;
+    if (n <= 0) { clearInterval(t); document.getElementById('msg').textContent = 'Thanks for waiting!'; }
+    else document.getElementById('n').textContent = n;
+  }, 1000);
+  document.getElementById('go').onclick = () => { location = n <= 0 ? '/grant?after_countdown=1' : '/too-early'; };
+</script>
+</body></html>

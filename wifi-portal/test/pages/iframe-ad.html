@@ -1,0 +1,11 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Airport Wi-Fi</title></head><body>
+<h1>Airport Free Wi-Fi</h1>
+<iframe src="/parts/ad-frame.html" width="500" height="300" style="border:0"></iframe>
+<p><button id="go">Continue to the Internet</button></p>
+<script>
+  let adDone = false;
+  window.addEventListener('message', (e) => { if (e.data === 'ad-ended') adDone = true; });
+  document.getElementById('go').onclick = () => { location = adDone ? '/grant?after_ad=1' : '/too-early'; };
+</script>
+</body></html>

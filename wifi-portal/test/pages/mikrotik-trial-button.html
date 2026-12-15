@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<!-- portal-path: /login -->
+<!-- Modelled on MikroTik hotspot pages whose free trial is a big button next to the login form. -->
+<html lang="en"><head><meta charset="utf-8"><title>Hotspot login</title>
+<style>.btn{display:inline-block;padding:8px 16px;border-radius:4px;text-decoration:none}.btn-success{background:#5cb85c;color:#fff}.btn-primary{background:#337ab7;color:#fff;border:0}</style>
+</head><body>
+<nav><a href="/login">Login</a> · <a href="/status">Status</a> · <a href="/logout?erase-cookie=true">Logout</a></nav>
+<div class="container">
+  <p>Free Trial Available - in order to try service click big green button
+    <a href="/login?dst=http%3A%2F%2Fexample.com%2F&amp;username=T-AA%3ABB%3ACC%3ADD%3AEE%3AFF" class="btn btn-success">Free Trial</a></p>
+  <form name="login" action="/login" method="post">
+    <input type="hidden" name="dst" value="http://example.com/">
+    <input type="hidden" name="popup" value="true">
+    <p><input type="text" name="username" placeholder="Username" value=""></p>
+    <p><input type="password" name="password" placeholder="Password"></p>
+    <p><input type="submit" class="btn btn-primary" value="Login"></p>
+  </form>
+</div>
+</body></html>

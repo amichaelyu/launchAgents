@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<!-- Modelled on Boingo's portal as Boingo and Phoenix Sky Harbor describe it:
+     "Get Online Now", then "Complimentary Wi-Fi offer courtesy of our sponsors"
+     (an ad plays, then 24 hours free), sign up, or log in; "popup blockers may
+     cause an error", so the ad plays in a pop-up that reports back. Not Boingo's markup. -->
+<html><head><meta charset="utf-8"><title>Free PHX Boingo WiFi</title>
+<style>
+  body{font-family:sans-serif;max-width:720px;margin:auto} .opt{display:block;width:100%;text-align:left;padding:14px;margin:8px 0;border:1px solid #bbb;border-radius:8px;background:#fff;cursor:pointer}
+  .hero{background:#0072ce;color:#fff;padding:24px;border-radius:8px}
+</style></head><body>
+<div id="app">
+  <div class="hero"><h1>Welcome to Phoenix Sky Harbor</h1><p>Free Wi-Fi from Boingo</p>
+    <button id="start" class="opt" style="width:auto">Get Online Now</button></div>
+</div>
+<script>
+  const app = document.getElementById('app');
+  document.getElementById('start').onclick = () => {
+    app.innerHTML = `
+      <h2>Choose how to connect</h2>
+      <button class="opt" id="free"><b>Complimentary Wi-Fi offer courtesy of our sponsors</b><br>Watch a short ad, then enjoy 24 hours of free Wi-Fi</button>
+      <button class="opt" id="signup"><b>Sign up for Boingo</b><br>Unlimited, ad-free — $14.95/month</button>
+      <button class="opt" id="member"><b>Log in with an existing account</b></button>
+      <p id="msg"></p>`;
+    document.getElementById('signup').onclick = () => { location = '/pay?plan=monthly'; };
+    document.getElementById('member').onclick = () => { location = '/login-member'; };
+    document.getElementById('free').onclick = () => {
+      const ad = window.open('/parts/boingo-phx-ad.html', 'boingoAd', 'width=640,height=420');
+      document.getElementById('msg').textContent = ad
+        ? 'Your ad is playing in a new window…'
+        : 'We could not open the ad. Please disable your pop-up blocker and try again.';
+    };
+  };
+  window.addEventListener('message', (e) => {
+    if (e.data !== 'boingo-ad-complete') return;
+    fetch('/grant?via=boingo-phx-popup', { method: 'POST' }).then(() => {
+      app.innerHTML = '<h2>You\'re connected for 24 hours.</h2>';
+    });
+  });
+</script>
+</body></html>

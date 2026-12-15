@@ -13,27 +13,25 @@ set -o pipefail
 # This script as invoked, not resolved: under Homebrew that's the bin symlink,
 # which survives upgrades, so the agent points at it.
 self=$(cd "$(dirname "$0")" && pwd)/$(basename "$0")
-# Its real location, to find the engine. Homebrew puts the built engine and
-# accept.js in libexec; a checkout builds the engine into .build/.
+# Its real location, to find the engine app. Homebrew installs it in libexec;
+# a checkout builds it into .build/ (and rebuilds it when the source changes).
 DIR=$(dirname "$(realpath "$0")")
-if [ -x "$DIR/../libexec/wifi-portal-engine" ]; then
-  ENGINE="$DIR/../libexec/wifi-portal-engine"
-  JS="$DIR/../libexec/accept.js"
-  SRC=
+if [ -d "$DIR/../libexec/Wi-Fi Portal.app" ]; then
+  APP="$DIR/../libexec/Wi-Fi Portal.app"
+  CHECKOUT=
 else
-  SRC="$DIR/../src"
-  ENGINE="$DIR/../.build/wifi-portal-engine"
-  JS="$SRC/accept.js"
+  CHECKOUT=$(cd "$DIR/.." && pwd)
+  APP="$CHECKOUT/.build/Wi-Fi Portal.app"
 fi
+ENGINE="$APP/Contents/MacOS/wifi-portal-engine"
 
 LABEL=io.github.amichaelyu.wifi-portal
 AGENT="$HOME/Library/LaunchAgents/$LABEL.plist"
 LOGFILE="$HOME/Library/Logs/wifi-portal.log"
 RECIPES="${XDG_CONFIG_HOME:-$HOME/.config}/wifi-portal/recipes.json"
-PROBE=http://captive.apple.com/hotspot-detect.html
+PROBE=${WIFI_PORTAL_PROBE:-http://captive.apple.com/hotspot-detect.html}   # override: test/run.sh
 RESOLV=/private/var/run/resolv.conf
 FAILED=/tmp/wifi-portal.failed   # newer than resolv.conf = failed on this network
-LAST=/tmp/wifi-portal.last
 
 usage() {
   cat <<EOF
@@ -42,6 +40,7 @@ usage: wifi-portal [command]
   (none)           check now; skips a sign-in page it already failed on until the network changes
   --force          try even if it already failed on this network
   --show           try with the sign-in page visible, to watch or debug it
+  open             open the sign-in page in the default browser (like clicking a notification)
   install-agent    check automatically on every network change and every 10 minutes
   uninstall-agent  stop doing that and remove the agent
 
@@ -51,9 +50,15 @@ EOF
 }
 
 log() { echo "$(date '+%F %T') $*"; }
-notify() {
-  osascript -e 'on run argv' -e 'display notification (item 2 of argv) with title (item 1 of argv)' -e 'end run' \
-    "$1" "$2" >/dev/null 2>&1
+# Builds the app in a checkout if needed, then registers it with LaunchServices:
+# macOS refuses notifications from an app it doesn't know, and a Homebrew
+# upgrade moves the app to a new path.
+build() {
+  if [ -n "$CHECKOUT" ] && { [ ! -x "$ENGINE" ] || [ -n "$(find "$CHECKOUT/src" "$CHECKOUT/build.sh" -newer "$ENGINE" 2>/dev/null)" ]; }; then
+    log "building $APP"
+    "$CHECKOUT/build.sh" "$CHECKOUT/.build" >/dev/null || { log "build failed"; return 1; }
+  fi
+  /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$APP"
 }
 # Prints online, captive (something answered instead of Apple) or offline.
 probe() {
@@ -100,11 +105,14 @@ install_agent() {
 EOF
   launchctl bootstrap "gui/$UID" "$AGENT"
   echo "Installed. Wi-Fi sign-in pages are now accepted automatically. Log: $LOGFILE"
+  build || exit 1
+  echo "Allow notifications from Wi-Fi Portal when macOS asks (results, and pages that need you)."
+  "$ENGINE" allow-notifications
 }
 
 uninstall_agent() {
   launchctl bootout "gui/$UID/$LABEL" 2>/dev/null
-  rm -f "$AGENT" "$FAILED" "$LAST"
+  rm -f "$AGENT" "$FAILED"
   echo "Removed the agent."
 }
 
@@ -125,44 +133,20 @@ check() {
 
   if ! $force && [ "$FAILED" -nt "$RESOLV" ]; then return; fi
 
-  if [ -n "$SRC" ] && { [ ! -x "$ENGINE" ] || [ "$SRC/engine.swift" -nt "$ENGINE" ]; }; then
-    log "building $ENGINE"
-    mkdir -p "$(dirname "$ENGINE")"
-    swiftc -O -swift-version 5 -suppress-warnings -framework WebKit "$SRC/engine.swift" -o "$ENGINE" \
-      || { log "build failed"; return 1; }
-  fi
-
-  local args=("$@" "$JS")
+  build || return 1
+  local args=(auto "$@")
   [ -f "$RECIPES" ] && args+=("$RECIPES")
   log "sign-in page in the way; trying to accept it"
-  rm -f "$LAST"
-  "$ENGINE" "${args[@]}" 2>&1 | while IFS= read -r line; do
-    log "  $line"
-    echo "$line" >"$LAST"
-  done
-  local code=${PIPESTATUS[0]} last
-  last=$(cat "$LAST" 2>/dev/null)
-
-  case $code in
-    0)
-      rm -f "$FAILED"
-      case $last in "online after pressing: "*) notify "Signed in to Wi-Fi" "Pressed ${last#online after pressing: }" ;; esac
-      ;;
-    3)
-      touch "$FAILED"
-      notify "Wi-Fi sign-in needs you" "The sign-in page asks for ${last#needs input: }. Open any web page to fill it in."
-      ;;
-    *)
-      touch "$FAILED"
-      notify "Couldn't sign in to Wi-Fi" "Open any web page to sign in. Details in $LOGFILE"
-      ;;
-  esac
+  # The engine posts the notification itself; clicking it opens the sign-in page.
+  "$ENGINE" "${args[@]}" 2>&1 | while IFS= read -r line; do log "  $line"; done
+  if [ "${PIPESTATUS[0]}" = 0 ]; then rm -f "$FAILED"; else touch "$FAILED"; fi
 }
 
 case ${1:-} in
   "") check false ;;
   --force) check true ;;
   --show) check true --show ;;
+  open) open "$PROBE" ;;
   install-agent) install_agent ;;
   uninstall-agent) uninstall_agent ;;
   help|-h|--help) usage ;;

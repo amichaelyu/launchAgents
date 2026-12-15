@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Café Wi-Fi</title>
+<style>
+  .cb input { position: absolute; opacity: 0; width: 0; height: 0; }
+  .cb span::before { content: "☐ "; } .cb input:checked + span::before { content: "☑ "; }
+  .btn { display: inline-block; padding: 10px 20px; background: #333; color: #fff; cursor: pointer; }
+</style></head><body>
+<div id="app">
+  <h1>Café Wi-Fi</h1>
+  <label class="cb"><input type="checkbox" id="agree"><span>I agree to the Terms &amp; Conditions</span></label>
+  <p><div role="button" tabindex="0" id="next" class="btn">Next</div></p>
+</div>
+<script>
+  document.getElementById('next').onclick = () => {
+    if (!document.getElementById('agree').checked) { alert('Please accept the terms first'); return; }
+    const app = document.getElementById('app');
+    app.innerHTML = '<h1>Almost there</h1><p><a href="#" id="go" class="btn">Start browsing</a></p>';
+    document.getElementById('go').onclick = (e) => {
+      e.preventDefault();
+      fetch('/grant?via=spa', { method: 'POST' }).then(() => { app.innerHTML = '<h1>Connected</h1>'; });
+    };
+  };
+</script>
+</body></html>

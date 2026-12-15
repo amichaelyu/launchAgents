@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Harbor Hotel Wi-Fi</title></head><body>
+<h1>Welcome to Harbor Hotel</h1>
+<p>Please watch this short message from our sponsor to connect.</p>
+<video id="ad" src="/parts/ad.mp4" autoplay playsinline width="480"></video>
+<form id="connect" action="/grant" method="post" style="display:none">
+  <input type="hidden" name="after_ad" value="1">
+  <p><label><input type="checkbox" name="terms" value="1" required> I accept the terms of use</label></p>
+  <p><button type="submit">Connect</button></p>
+</form>
+<script>
+  document.getElementById('ad').addEventListener('ended', () => {
+    document.getElementById('connect').style.display = 'block';
+  });
+</script>
+</body></html>

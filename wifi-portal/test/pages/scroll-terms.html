@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<!-- The "I agree" box only becomes usable after the terms are scrolled to the bottom. -->
+<html><head><meta charset="utf-8"><title>Hospital Guest Wi-Fi</title>
+<style>#terms{height:120px;overflow:auto;border:1px solid #999;padding:8px;width:420px}</style></head><body>
+<h1>Guest Wi-Fi</h1>
+<p>Please read the terms to the end.</p>
+<div id="terms">
+  <p>1. This service is provided as is.</p><p>2. Do not use it for illegal purposes.</p>
+  <p>3. Bandwidth is shared; streaming may be limited.</p><p>4. We may log connection metadata.</p>
+  <p>5. Sessions expire after 24 hours.</p><p>6. Be considerate of other guests.</p>
+  <p>7. Patient care systems take priority.</p><p>8. End of terms.</p>
+</div>
+<form action="/grant" method="post">
+  <p><label><input type="checkbox" name="read" id="read" disabled> I have read and agree to the terms</label></p>
+  <p><button id="go" type="submit" disabled>Connect</button></p>
+</form>
+<script>
+  const t = document.getElementById('terms'), read = document.getElementById('read'), go = document.getElementById('go');
+  t.addEventListener('scroll', () => { if (t.scrollTop + t.clientHeight >= t.scrollHeight - 2) read.disabled = false; });
+  read.addEventListener('change', () => { go.disabled = !read.checked; });
+</script>
+</body></html>

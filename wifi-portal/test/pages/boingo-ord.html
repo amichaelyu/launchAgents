@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<!-- Modelled on Boingo's airport portal as the airports describe it (O'Hare:
+     "Under ORD Free Unlimited Wi-Fi, choose 'Watch Ad to Connect'"), next to
+     paid plans and a member log-in. Not Boingo's markup. -->
+<html><head><meta charset="utf-8"><title>Boingo Wi-Fi | O'Hare</title>
+<style>
+  body{font-family:sans-serif;max-width:720px;margin:auto} .card{border:1px solid #ccc;border-radius:8px;padding:16px;margin:12px 0}
+  .btn{display:inline-block;padding:10px 18px;border-radius:6px;border:0;background:#0072ce;color:#fff;cursor:pointer;text-decoration:none}
+  .btn.alt{background:#ff6c0c}
+</style></head><body>
+<header><b>boingo</b> · <a href="/help">Help</a> · <a href="/es">Español</a></header>
+<div class="card">
+  <h2>ORD Free Unlimited Wi-Fi</h2>
+  <p>Watch a short video from our sponsor for free Wi-Fi.</p>
+  <a class="btn" href="/parts/boingo-ord-ad.html?venue=ORD">Watch Ad to Connect</a>
+</div>
+<div class="card">
+  <h2>Boingo Unlimited</h2>
+  <p>Fast, ad-free Wi-Fi at 1M+ hotspots.</p>
+  <form action="/pay" method="post"><input type="hidden" name="plan" value="monthly">
+    <button class="btn alt">$14.95/month — Sign Up</button></form>
+  <form action="/pay" method="post"><input type="hidden" name="plan" value="day">
+    <button class="btn alt">Day Pass $7.95</button></form>
+</div>
+<div class="card">
+  <h2>Boingo customers</h2>
+  <form action="/login-member" method="post">
+    <input name="username" placeholder="Username or email"> <input name="password" type="password" placeholder="Password">
+    <button class="btn">Log In</button>
+  </form>
+</div>
+</body></html>

@@ -1,0 +1,8 @@
+<!DOCTYPE html>
+<!-- The venue's page embeds the sign-in form from a cloud provider on another domain
+     (here localhost vs 127.0.0.1), so this page can't see inside the frame. -->
+<html><head><meta charset="utf-8"><title>Stadium Wi-Fi</title></head><body>
+<h1>Welcome to Stadium Free Wi-Fi</h1>
+<p><a href="/help">Help</a> · <a href="/privacy">Privacy policy</a></p>
+<iframe src="http://localhost:{{PORT}}/parts/cross-origin-inner.html" width="600" height="320" style="border:1px solid #ccc"></iframe>
+</body></html>

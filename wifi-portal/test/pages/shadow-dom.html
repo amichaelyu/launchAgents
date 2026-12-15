@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<!-- A portal built as a web component: the checkbox and button live in an open
+     shadow root, which document.querySelectorAll doesn't search. -->
+<html><head><meta charset="utf-8"><title>Transit Wi-Fi</title></head><body>
+<h1>Metro Transit Free Wi-Fi</h1>
+<guest-portal></guest-portal>
+<script>
+  customElements.define('guest-portal', class extends HTMLElement {
+    connectedCallback() {
+      const root = this.attachShadow({ mode: 'open' });
+      root.innerHTML = `
+        <style>button{padding:10px 20px;background:#0a7;color:#fff;border:0}</style>
+        <label><input type="checkbox" id="agree"> I agree to the terms of use</label>
+        <p><button id="go" disabled>Connect</button></p>`;
+      const agree = root.getElementById('agree'), go = root.getElementById('go');
+      agree.addEventListener('change', () => { go.disabled = !agree.checked; });
+      go.addEventListener('click', () => fetch('/grant?via=shadow', { method: 'POST' })
+        .then(() => { root.innerHTML = '<p>Connected!</p>'; }));
+    }
+  });
+</script>
+</body></html>

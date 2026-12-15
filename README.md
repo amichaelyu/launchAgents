@@ -42,8 +42,9 @@ formula), and any notes.
   want you to accept their terms (hotels, cafés, airports). On every network
   change it checks Apple's probe URL. If a sign-in page is in the way, it loads
   the page in a hidden WebKit view that ticks the "I agree" boxes and presses
-  accept/connect until it's online. It never types or pays. Pages that want a
-  room number, email or password get a notification instead. Installed with
+  accept/connect until it's online, waiting out (muted) video ads first. It
+  never types or pays. Pages that want a room number, email or password get a
+  notification, and clicking it opens the page in your browser. Installed with
   Homebrew.
 
 ## Install

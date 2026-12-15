@@ -1,0 +1,13 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Free Wi-Fi</title></head><body>
+<h1>Free Wi-Fi, brought to you by our sponsor</h1>
+<p>Watch the video, then continue.</p>
+<video id="ad" src="/parts/ad.mp4" width="480" controls></video>
+<p><button id="go">Continue</button></p>
+<script>
+  // Pressing before the video ends doesn't count.
+  document.getElementById('go').onclick = () => {
+    location = document.getElementById('ad').ended ? '/grant?after_ad=1' : '/too-early';
+  };
+</script>
+</body></html>
