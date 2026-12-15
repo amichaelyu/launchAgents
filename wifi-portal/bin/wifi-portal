@@ -1,0 +1,170 @@
+#!/bin/bash
+# Sign in to Wi-Fi sign-in pages (captive portals) that only want you to accept
+# their terms: hotels, cafés, airports, visitor networks. It checks Apple's
+# probe URL. If a sign-in page is in the way, it opens it in a hidden WebKit
+# view that ticks the "I agree" boxes and presses accept/connect until the
+# probe gets through. Pages that want typing (room number, email, voucher,
+# password) are left to you, with a notification.
+#
+# install-agent sets up a LaunchAgent that runs this on every network change
+# (configd rewrites /var/run/resolv.conf) and every 10 minutes.
+set -o pipefail
+
+# This script as invoked, not resolved: under Homebrew that's the bin symlink,
+# which survives upgrades, so the agent points at it.
+self=$(cd "$(dirname "$0")" && pwd)/$(basename "$0")
+# Its real location, to find the engine. Homebrew puts the built engine and
+# accept.js in libexec; a checkout builds the engine into .build/.
+DIR=$(dirname "$(realpath "$0")")
+if [ -x "$DIR/../libexec/wifi-portal-engine" ]; then
+  ENGINE="$DIR/../libexec/wifi-portal-engine"
+  JS="$DIR/../libexec/accept.js"
+  SRC=
+else
+  SRC="$DIR/../src"
+  ENGINE="$DIR/../.build/wifi-portal-engine"
+  JS="$SRC/accept.js"
+fi
+
+LABEL=io.github.amichaelyu.wifi-portal
+AGENT="$HOME/Library/LaunchAgents/$LABEL.plist"
+LOGFILE="$HOME/Library/Logs/wifi-portal.log"
+RECIPES="${XDG_CONFIG_HOME:-$HOME/.config}/wifi-portal/recipes.json"
+PROBE=http://captive.apple.com/hotspot-detect.html
+RESOLV=/private/var/run/resolv.conf
+FAILED=/tmp/wifi-portal.failed   # newer than resolv.conf = failed on this network
+LAST=/tmp/wifi-portal.last
+
+usage() {
+  cat <<EOF
+usage: wifi-portal [command]
+
+  (none)           check now; skips a sign-in page it already failed on until the network changes
+  --force          try even if it already failed on this network
+  --show           try with the sign-in page visible, to watch or debug it
+  install-agent    check automatically on every network change and every 10 minutes
+  uninstall-agent  stop doing that and remove the agent
+
+Recipes: $RECIPES
+Log: $LOGFILE
+EOF
+}
+
+log() { echo "$(date '+%F %T') $*"; }
+notify() {
+  osascript -e 'on run argv' -e 'display notification (item 2 of argv) with title (item 1 of argv)' -e 'end run' \
+    "$1" "$2" >/dev/null 2>&1
+}
+# Prints online, captive (something answered instead of Apple) or offline.
+probe() {
+  local body
+  body=$(curl -s -m 5 -H 'Cache-Control: no-cache' "$PROBE") || { echo offline; return; }
+  case $body in *'<TITLE>Success</TITLE>'*) echo online ;; *) echo captive ;; esac
+}
+
+install_agent() {
+  [ -x "$self" ] || { echo "cannot find this script's path (got $self)" >&2; exit 1; }
+  launchctl bootout "gui/$UID/$LABEL" 2>/dev/null
+  mkdir -p "$(dirname "$AGENT")" "$(dirname "$LOGFILE")"
+  cat >"$AGENT" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>$LABEL</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>$self</string>
+  </array>
+  <key>RunAtLoad</key>
+  <true/>
+  <!-- configd rewrites resolv.conf on every network change (joining Wi-Fi,
+       waking from sleep), so launchd runs the check then instead of polling. -->
+  <key>WatchPaths</key>
+  <array>
+    <string>$RESOLV</string>
+  </array>
+  <!-- Also every 10 minutes (one HTTP request), for sign-ins that expire
+       while you stay on the same network. -->
+  <key>StartInterval</key>
+  <integer>600</integer>
+  <key>ThrottleInterval</key>
+  <integer>5</integer>
+  <key>StandardOutPath</key>
+  <string>$LOGFILE</string>
+  <key>StandardErrorPath</key>
+  <string>$LOGFILE</string>
+</dict>
+</plist>
+EOF
+  launchctl bootstrap "gui/$UID" "$AGENT"
+  echo "Installed. Wi-Fi sign-in pages are now accepted automatically. Log: $LOGFILE"
+}
+
+uninstall_agent() {
+  launchctl bootout "gui/$UID/$LABEL" 2>/dev/null
+  rm -f "$AGENT" "$FAILED" "$LAST"
+  echo "Removed the agent."
+}
+
+check() {
+  local force=$1; shift   # remaining args go to the engine (--show)
+
+  # Right after a network change DHCP may still be going; give it ~20 s.
+  local state=offline
+  for _ in 1 2 3 4 5 6 7 8 9 10; do
+    state=$(probe)
+    [ "$state" = offline ] || break
+    sleep 2
+  done
+  case $state in
+    online) rm -f "$FAILED"; return ;;
+    offline) return ;;
+  esac
+
+  if ! $force && [ "$FAILED" -nt "$RESOLV" ]; then return; fi
+
+  if [ -n "$SRC" ] && { [ ! -x "$ENGINE" ] || [ "$SRC/engine.swift" -nt "$ENGINE" ]; }; then
+    log "building $ENGINE"
+    mkdir -p "$(dirname "$ENGINE")"
+    swiftc -O -swift-version 5 -suppress-warnings -framework WebKit "$SRC/engine.swift" -o "$ENGINE" \
+      || { log "build failed"; return 1; }
+  fi
+
+  local args=("$@" "$JS")
+  [ -f "$RECIPES" ] && args+=("$RECIPES")
+  log "sign-in page in the way; trying to accept it"
+  rm -f "$LAST"
+  "$ENGINE" "${args[@]}" 2>&1 | while IFS= read -r line; do
+    log "  $line"
+    echo "$line" >"$LAST"
+  done
+  local code=${PIPESTATUS[0]} last
+  last=$(cat "$LAST" 2>/dev/null)
+
+  case $code in
+    0)
+      rm -f "$FAILED"
+      case $last in "online after pressing: "*) notify "Signed in to Wi-Fi" "Pressed ${last#online after pressing: }" ;; esac
+      ;;
+    3)
+      touch "$FAILED"
+      notify "Wi-Fi sign-in needs you" "The sign-in page asks for ${last#needs input: }. Open any web page to fill it in."
+      ;;
+    *)
+      touch "$FAILED"
+      notify "Couldn't sign in to Wi-Fi" "Open any web page to sign in. Details in $LOGFILE"
+      ;;
+  esac
+}
+
+case ${1:-} in
+  "") check false ;;
+  --force) check true ;;
+  --show) check true --show ;;
+  install-agent) install_agent ;;
+  uninstall-agent) uninstall_agent ;;
+  help|-h|--help) usage ;;
+  *) usage >&2; exit 2 ;;
+esac

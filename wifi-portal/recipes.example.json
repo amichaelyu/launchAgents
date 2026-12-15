@@ -1,0 +1,8 @@
+[
+  {
+    "name": "Example hotel",
+    "match": "portal\\.example-hotel\\.com",
+    "tick": ["#accept-terms"],
+    "click": ["button.connect", "#continue"]
+  }
+]

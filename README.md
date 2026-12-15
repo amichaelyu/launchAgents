@@ -38,6 +38,14 @@ formula), and any notes.
   (Claude Code, long jobs). Sleeps are logged to
   `~/Library/Logs/audio-sleep-guard.log`.
 
+- **[wifi-portal](wifi-portal/)**: signs in to Wi-Fi sign-in pages that only
+  want you to accept their terms (hotels, cafés, airports). On every network
+  change it checks Apple's probe URL. If a sign-in page is in the way, it loads
+  the page in a hidden WebKit view that ticks the "I agree" boxes and presses
+  accept/connect until it's online. It never types or pays. Pages that want a
+  room number, email or password get a notification instead. Installed with
+  Homebrew.
+
 ## Install
 
 The Homebrew-packaged agents come from my tap,
@@ -51,6 +59,9 @@ compress-screen-recordings install-agent
 
 brew install amichaelyu/tap/smb-autoreconnect
 brew services start smb-autoreconnect
+
+brew install amichaelyu/tap/wifi-portal
+wifi-portal install-agent
 ```
 
 The rest install from a clone of this repo. `install.sh` symlinks each script
