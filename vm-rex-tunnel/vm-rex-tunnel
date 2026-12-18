@@ -30,7 +30,12 @@ for _ in $(seq 45); do
   sleep 2
 done
 
+# Retry delay after a failed tunnel: doubles from 5 s up to 60 s, so a failure
+# that ends ssh at once (port taken, key rejected, connection refused) doesn't
+# respawn it every 5 s. Back to 5 s once a tunnel has stayed up 60 s.
+delay=5
 while [ "$(vm_state)" = running ]; do
+  started=$SECONDS
   /usr/bin/ssh -N \
     -o BatchMode=yes -o ExitOnForwardFailure=yes \
     -o ServerAliveInterval=15 -o ServerAliveCountMax=3 \
@@ -43,6 +48,10 @@ while [ "$(vm_state)" = running ]; do
   ssh_pid=
   echo "$(date '+%F %T') tunnel stopped"
   # Retry while the VM is still up (e.g. sshd not ready yet during boot).
-  sleep 5
+  [ $((SECONDS - started)) -ge 60 ] && delay=5
+  # In the background so a TERM from launchd is handled at once, not after it.
+  sleep "$delay" &
+  wait $!
+  delay=$((delay * 2)); [ "$delay" -gt 60 ] && delay=60
 done
 exit 0
