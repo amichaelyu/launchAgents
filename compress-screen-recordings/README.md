@@ -47,3 +47,18 @@ Full Disk Access.
 | `~/Library/Logs/compress-screen-recordings.log` | What was compressed or skipped |
 
 Run `compress-screen-recordings run` to process the Desktop by hand.
+
+## Why x264 and not the hardware encoder
+
+Apple's hardware encoder (`hevc_videotoolbox` / `h264_videotoolbox`) was measured
+against the current x264 settings (`-crf 23 -preset veryfast`) and rejected. On an
+M4 Pro, re-encoding a 30 s, 2552×2224 recording:
+
+| Encoder | Time | CPU time | Size | SSIM |
+| --- | --- | --- | --- | --- |
+| x264 `-crf 23 -preset veryfast` | 3.7–4.2 s | 34–38 s | 2.7 MB | 0.9992 |
+| VideoToolbox H.264/HEVC, `-q:v` 40–60 | 11–20 s | 7–10 s | 3.7–8 MB | 0.992–0.998 |
+
+The hardware encoder was 3–5x slower and made bigger, lower-quality files. Its
+only win was about 5x less CPU time, which isn't worth it for a job that runs
+once per recording.
