@@ -21,23 +21,34 @@ fi
 
 CONFIG="${SMB_AUTORECONNECT_CONFIG:-$HOME/.config/smb-autoreconnect/shares}"
 MOUNT_TIMEOUT="${SMB_AUTORECONNECT_MOUNT_TIMEOUT:-30}"
-SIDEBAR="$(dirname "$(realpath "$0")")/../libexec/smb-autoreconnect-sidebar"
 log() { printf '%s %s\n' "$(date '+%F %T')" "$*"; }
 
-# smb://user@host:445/share or //user@host/share -> host/share, lowercased
-key() {
-  local r=${1#*//} h
-  r=${r#*@}; h=${r%%/*}; h=${h%:*}
-  printf '%s/%s\n' "$h" "${r#*/}" | tr '[:upper:]' '[:lower:]'
+# This runs every 15 s, so it avoids a process per share: lists are lowercased
+# with one tr, membership is tested in bash, and mounts and servers are read
+# once per run and only re-read after a step changed them.
+
+# One URL per line on stdin (smb://user@host:445/share or //user@host/share,
+# optionally prefixed with !) -> host/share per line, lowercased. Empty lines
+# stay empty so the output lines up with the input.
+keys() {
+  local r h
+  while IFS= read -r r; do
+    if [ -z "$r" ]; then echo; continue; fi
+    r=${r#!}; r=${r#*//}; r=${r#*@}; h=${r%%/*}; h=${h%:*}
+    printf '%s/%s\n' "$h" "${r#*/}"
+  done | tr '[:upper:]' '[:lower:]'
 }
 
-# scheme://user@host:port/share -> "host port" (default port per scheme)
+# $1 is a line of the newline-separated list $2.
+in_list() { case $'\n'"$2"$'\n' in *$'\n'"$1"$'\n'*) return 0 ;; esac; return 1; }
+
+# scheme://user@host:port/share -> sets host and port (default port per scheme)
 endpoint() {
   local scheme=${1%%://*} hp=${1#*://}
   hp=${hp%%/*}; hp=${hp#*@}
   case $hp in
-    *:*) printf '%s %s\n' "${hp%:*}" "${hp##*:}" ;;
-    *)   case $scheme in afp) printf '%s 548\n' "$hp" ;; *) printf '%s 445\n' "$hp" ;; esac ;;
+    *:*) host=${hp%:*}; port=${hp##*:} ;;
+    *)   host=$hp; case $scheme in afp) port=548 ;; *) port=445 ;; esac ;;
   esac
 }
 
@@ -48,13 +59,44 @@ reachable() {
   nc -z -G 2 "$1" "$2" >/dev/null 2>&1
 }
 
+# Each host:port is probed at most once per run; steps 2 and 3 share results.
+# Step 2 probes with a retry (reachable), step 3 with a single try.
+probed=
+probe() {
+  local rc
+  case $'\n'"$probed" in
+    *$'\n'"$1 $2 0"$'\n'*) return 0 ;;
+    *$'\n'"$1 $2 1"$'\n'*) return 1 ;;
+  esac
+  if [ "$3" = retry ]; then
+    reachable "$1" "$2"
+  else
+    nc -z -G 2 "$1" "$2" >/dev/null 2>&1
+  fi
+  rc=$?
+  [ "$rc" -eq 0 ] || rc=1
+  probed+="$1 $2 $rc"$'\n'
+  return "$rc"
+}
+
 # Config lines without comments or blanks.
 entries() { sed -E 's/#.*//; s/^[[:space:]]+//; s/[[:space:]]+$//; /^$/d' "$CONFIG"; }
 
-# Your SMB/AFP mounts as "smb<TAB>user@host/share<TAB>/Volumes/share".
-mounted_shares() {
-  mount | grep "mounted by $(id -un))" | grep -v nobrowse |
-    sed -nE $'s#^//([^ ]+) on (/.*) \\((smb|afp)fs,.*#\\3\t\\1\t\\2#p'
+# Sets mounts to your SMB/AFP mounts as "smb<TAB>user@host/share<TAB>/Volumes/share"
+# lines, and mount_keys to their keys, line for line.
+me=$(id -un) tab=$'\t'
+read_mounts() {
+  local spec
+  mounts=$(mount | sed -nE "/mounted by $me\)/{/nobrowse/!s#^//([^ ]+) on (/.*) \((smb|afp)fs,.*#\3$tab\1$tab\2#p;}")
+  mount_keys=$(while IFS=$'\t' read -r _ spec _; do
+    if [ -n "$spec" ]; then printf '//%s\n' "$spec"; else echo; fi
+  done <<<"$mounts" | keys)
+}
+
+# Sets ents to the config entries and ent_keys to their keys, line for line.
+read_entries() {
+  ents=$(entries)
+  ent_keys=$(keys <<<"$ents")
 }
 
 # Only run when fully awake. During a DarkWake (Power Nap / maintenance wake
@@ -63,52 +105,63 @@ mounted_shares() {
 caps=$(pmset -g systemstate 2>/dev/null | sed -n 's/.*Capabilities are://p')
 [ -n "$caps" ] && [[ $caps != *Graphics* ]] && exit 0
 
-mkdir -p "$(dirname "$CONFIG")"
-touch "$CONFIG"
+[ -e "$CONFIG" ] || { mkdir -p "$(dirname "$CONFIG")"; touch "$CONFIG"; }
+
+read_mounts
+read_entries
 
 # 1. Add shares mounted by hand to the config.
-known=$(entries | sed 's/^!//' | while IFS= read -r u; do key "$u"; done)
-while IFS=$'\t' read -r scheme spec _; do
+known=$ent_keys
+added=
+while IFS=$'\t' read -r scheme spec _ && IFS= read -r k <&3; do
   [ -n "$scheme" ] || continue
-  k=$(key "//$spec")
-  grep -qxF "$k" <<<"$known" && continue
+  in_list "$k" "$known" && continue
   [ -n "$(tail -c1 "$CONFIG")" ] && echo >>"$CONFIG"
   echo "$scheme://$spec" >>"$CONFIG"
   known+=$'\n'"$k"
+  added=1
   log "added $scheme://$spec to $CONFIG"
-done <<<"$(mounted_shares)"
+done <<<"$mounts" 3<<<"$mount_keys"
+[ -n "$added" ] && read_entries
 
-wanted=$(entries | grep -v '^!' | while IFS= read -r u; do key "$u"; done)
+wanted=
+while IFS= read -r url && IFS= read -r k <&3; do
+  case $url in '!'*) ;; *) wanted+="$k"$'\n' ;; esac
+done <<<"$ents" 3<<<"$ent_keys"
 
 # 2. Unmount wanted shares whose server is unreachable (sleep, leaving the
 # network, Tailscale down). Left mounted, the share stops responding and macOS
 # pops up "Server connections interrupted"; step 3 remounts it once the server
 # is back.
-while IFS=$'\t' read -r scheme spec mp; do
+changed=
+while IFS=$'\t' read -r scheme spec mp && IFS= read -r k <&3; do
   [ -n "$spec" ] || continue
-  grep -qxF "$(key "//$spec")" <<<"$wanted" || continue
-  read -r host port <<<"$(endpoint "$scheme://$spec")"
-  reachable "$host" "$port" && continue
+  in_list "$k" "$wanted" || continue
+  endpoint "$scheme://$spec"
+  probe "$host" "$port" retry && continue
   log "unmounting $mp: $host:$port unreachable"
+  changed=1
   # Through Disk Arbitration: umount(8) needs root even for your own mounts.
   if ! out=$(timeout -k 5 20 diskutil unmount force "$mp" 2>&1); then
     log "failed to unmount $mp: ${out:-timed out}"
   fi
-done <<<"$(mounted_shares)"
+done <<<"$mounts" 3<<<"$mount_keys"
+[ -n "$changed" ] && read_mounts
 
 # 3. Remount configured shares whose server answers.
-mounted_keys=$(mounted_shares | cut -f2 | while IFS= read -r s; do [ -n "$s" ] && key "//$s"; done)
-while IFS= read -r url; do
+changed=
+while IFS= read -r url && IFS= read -r k <&3; do
   [ -n "$url" ] || continue
   case $url in '!'*) continue ;; esac
-  grep -qxF "$(key "$url")" <<<"$mounted_keys" && continue
+  in_list "$k" "$mount_keys" && continue
 
-  read -r host port <<<"$(endpoint "$url")"
-  nc -z -G 2 "$host" "$port" >/dev/null 2>&1 || continue
+  endpoint "$url"
+  probe "$host" "$port" || continue
 
   # Bound the mount so a hang (sleep mid-mount, server stalls) can't block
   # every later run.
   log "mounting $url"
+  changed=1
   if out=$(timeout -k 5 "$MOUNT_TIMEOUT" osascript -e "mount volume \"$url\"" 2>&1); then
     log "mounted $url -> $out"
   else
@@ -116,13 +169,16 @@ while IFS= read -r url; do
     [ "$rc" -ge 124 ] && out="timed out after ${MOUNT_TIMEOUT}s"
     log "failed $url: $out"
   fi
-done <<<"$(entries)"
+done <<<"$ents" 3<<<"$ent_keys"
 
 # 4. Put each wanted, mounted share in the sidebar if it isn't there.
+self=$(realpath "$0")
+SIDEBAR="${self%/*}/../libexec/smb-autoreconnect-sidebar"
 [ -x "$SIDEBAR" ] || exit 0
+[ -n "$changed" ] && read_mounts
 paths=()
-while IFS=$'\t' read -r _ spec mp; do
-  [ -n "$spec" ] && grep -qxF "$(key "//$spec")" <<<"$wanted" && paths+=("$mp")
-done <<<"$(mounted_shares)"
+while IFS=$'\t' read -r _ spec mp && IFS= read -r k <&3; do
+  [ -n "$spec" ] && in_list "$k" "$wanted" && paths+=("$mp")
+done <<<"$mounts" 3<<<"$mount_keys"
 [ ${#paths[@]} -gt 0 ] || exit 0
 "$SIDEBAR" "${paths[@]}" | while IFS= read -r p; do log "added $p to the sidebar"; done
