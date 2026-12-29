@@ -79,6 +79,22 @@ probe() {
   return "$rc"
 }
 
+# limit SECONDS COMMAND...: run COMMAND, stopping it after SECONDS (and killing it 5 s
+# later if it ignores that). Returns 124 if it was stopped. Done here because
+# timeout(1) only ships with newer macOS releases.
+limit() {
+  local secs=$1 pid watchdog rc
+  shift
+  "$@" </dev/null &
+  pid=$!
+  (sleep "$secs"; kill "$pid"; sleep 5; kill -9 "$pid") >/dev/null 2>&1 &
+  watchdog=$!
+  { wait "$pid"; rc=$?; } 2>/dev/null
+  { pkill -P "$watchdog"; kill "$watchdog"; wait "$watchdog"; } 2>/dev/null
+  [ "$rc" -gt 128 ] && rc=124
+  return "$rc"
+}
+
 # Config lines without comments or blanks.
 entries() { sed -E 's/#.*//; s/^[[:space:]]+//; s/[[:space:]]+$//; /^$/d' "$CONFIG"; }
 
@@ -142,7 +158,7 @@ while IFS=$'\t' read -r scheme spec mp && IFS= read -r k <&3; do
   log "unmounting $mp: $host:$port unreachable"
   changed=1
   # Through Disk Arbitration: umount(8) needs root even for your own mounts.
-  if ! out=$(timeout -k 5 20 diskutil unmount force "$mp" 2>&1); then
+  if ! out=$(limit 20 diskutil unmount force "$mp" 2>&1); then
     log "failed to unmount $mp: ${out:-timed out}"
   fi
 done <<<"$mounts" 3<<<"$mount_keys"
@@ -162,11 +178,11 @@ while IFS= read -r url && IFS= read -r k <&3; do
   # every later run.
   log "mounting $url"
   changed=1
-  if out=$(timeout -k 5 "$MOUNT_TIMEOUT" osascript -e "mount volume \"$url\"" 2>&1); then
+  if out=$(limit "$MOUNT_TIMEOUT" osascript -e "mount volume \"$url\"" 2>&1); then
     log "mounted $url -> $out"
   else
     rc=$?
-    [ "$rc" -ge 124 ] && out="timed out after ${MOUNT_TIMEOUT}s"
+    [ "$rc" -eq 124 ] && out="timed out after ${MOUNT_TIMEOUT}s"
     log "failed $url: $out"
   fi
 done <<<"$ents" 3<<<"$ent_keys"
