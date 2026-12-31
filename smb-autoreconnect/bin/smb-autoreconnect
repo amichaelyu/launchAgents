@@ -172,7 +172,7 @@ while IFS= read -r url && IFS= read -r k <&3; do
   in_list "$k" "$mount_keys" && continue
 
   endpoint "$url"
-  probe "$host" "$port" || continue
+  probe "$host" "$port" once || continue
 
   # Bound the mount so a hang (sleep mid-mount, server stalls) can't block
   # every later run.
